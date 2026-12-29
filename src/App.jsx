@@ -1524,19 +1524,28 @@ export default function App() {
     );
   };
 
-  // Seamless untied ribbon morph: fades out cleanly before 0.48 so there is never a ghostly strip behind loops
-  const bandOpacity = t < 0.48 ? clamp(1 - t / 0.42, 0, 1) : 0;
-  const halfH = w * 0.48;
-  const waveY = lerp(225, 200, t);
+  // Smooth crossfade morph: untied ribbon pinches inward & fades out (0.0 -> 0.46)
+  // while loops blossom smoothly from the center knot (0.14 -> 0.56)
+  const ribbonT = clamp(rawT / 0.46, 0, 1);
+  const bandOpacity = Math.pow(1 - ribbonT, 1.85);
+  const halfH = w * lerp(0.5, 0.34, ribbonT);
+  const leftX = lerp(34, 246, easeInOutCubic(ribbonT));
+  const rightX = lerp(566, 354, easeInOutCubic(ribbonT));
+  const waveAmp = lerp(18, 2, ribbonT);
+  const centerPinch = lerp(0, 0.45, ribbonT);
+  const topMidY = 206 - waveAmp + halfH * centerPinch;
+  const botMidY = 206 + waveAmp - halfH * centerPinch;
   const flatPath = `
-    M ${lerp(42, 190, t)},${waveY - halfH + lerp(14, 0, t)}
-    C 180,${waveY - halfH - 22} 420,${waveY - halfH + 22} ${lerp(558, 410, t)},${waveY - halfH - lerp(10, 0, t)}
-    L ${lerp(558, 410, t)},${waveY + halfH - lerp(10, 0, t)}
-    C 420,${waveY + halfH + 22} 180,${waveY + halfH - 22} ${lerp(42, 190, t)},${waveY + halfH + lerp(14, 0, t)}
+    M ${leftX.toFixed(1)},${(206 - halfH + waveAmp * 0.5).toFixed(1)}
+    C ${lerp(165, 272, ribbonT).toFixed(1)},${(206 - halfH - waveAmp).toFixed(1)} ${lerp(245, 290, ribbonT).toFixed(1)},${topMidY.toFixed(1)} 300,${topMidY.toFixed(1)}
+    C ${lerp(355, 310, ribbonT).toFixed(1)},${topMidY.toFixed(1)} ${lerp(435, 328, ribbonT).toFixed(1)},${(206 - halfH - waveAmp).toFixed(1)} ${rightX.toFixed(1)},${(206 - halfH + waveAmp * 0.5).toFixed(1)}
+    L ${rightX.toFixed(1)},${(206 + halfH - waveAmp * 0.5).toFixed(1)}
+    C ${lerp(435, 328, ribbonT).toFixed(1)},${(206 + halfH + waveAmp).toFixed(1)} ${lerp(355, 310, ribbonT).toFixed(1)},${botMidY.toFixed(1)} 300,${botMidY.toFixed(1)}
+    C ${lerp(245, 290, ribbonT).toFixed(1)},${botMidY.toFixed(1)} ${lerp(165, 272, ribbonT).toFixed(1)},${(206 + halfH + waveAmp).toFixed(1)} ${leftX.toFixed(1)},${(206 + halfH - waveAmp * 0.5).toFixed(1)}
     Z
   `;
 
-  const knotOpacity = clamp((t - 0.18) / 0.45, 0, 1);
+  const knotOpacity = easeInOutCubic(clamp((rawT - 0.28) / 0.37, 0, 1));
   const knotScale = lerp(0.55, 1, t) * (1.25 - tensionScale * 0.25);
   const kw = Math.max(34, w * 1.15);
   const kh = Math.max(38, w * 1.24);
@@ -1837,9 +1846,9 @@ export default function App() {
                 />
 
                 <g id="bow-layer">
-                  {bandOpacity > 0.01 && renderRibbonPath(flatPath, { opacity: bandOpacity * (state.finish === 'organza' ? 0.66 : 1), key: 'flat-band' })}
+                  {bandOpacity > 0.01 && renderRibbonPath(flatPath, { opacity: bandOpacity, key: 'flat-band' })}
 
-                  <g filter="url(#shadow-soft)">
+                  <g filter="url(#shadow-soft)" opacity={lerp(0.58, 1, clamp(rawT / 0.5, 0, 1))}>
                     {renderRibbonPath(buildTailPath(-1, t, w, state.tailLen, state.tailStyle, pose.tailSwayL, pose.knotOffsetY), {
                       className: 'draggable-tail',
                       dataRole: 'tail-left',
@@ -1852,10 +1861,15 @@ export default function App() {
                     })}
                   </g>
 
-                  {t > 0.04 && (() => {
-                    const baseOp = clamp((t - 0.04) / 0.25, 0, 1) * (state.finish === 'organza' ? 0.66 : 1);
+                  {rawT > 0.14 && (() => {
+                    const loopBlend = easeInOutCubic(clamp((rawT - 0.14) / 0.42, 0, 1));
+                    const baseOp = loopBlend * (state.finish === 'organza' ? 0.66 : 1);
+                    const loopGroupScale = lerp(0.45, 1, loopBlend);
                     return (
-                      <g filter="url(#shadow-soft)">
+                      <g
+                        filter="url(#shadow-soft)"
+                        transform={`translate(${cx}, ${cy}) scale(${loopGroupScale}) translate(${-cx}, ${-cy})`}
+                      >
                         {state.silhouette === 'fluffy' &&
                           [-1, 1].map((side) => {
                             const s = side === -1 ? pose.loopScaleL : pose.loopScaleR;
